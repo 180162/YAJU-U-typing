@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Mechanical Typing - Fix "Maa"</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; text-align: center; background: #ffffff; color: #333; padding: 20px; overflow: hidden; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; margin: 0; }
+        #game-container { width: 100%; max-width: 900px; position: relative; }
+        #status-area { position: fixed; top: 20px; left: 20px; text-align: left; display: none; }
+        #counter { font-size: 28px; font-weight: bold; color: #65BBE9; margin-bottom: 5px; }
+        #next-preview { font-size: 16px; color: #999; font-weight: normal; }
+        #next-preview span { font-weight: bold; color: #777; margin-left: 5px; }
+        #timer { position: fixed; top: 20px; right: 30px; font-size: 32px; font-weight: bold; color: #21A0DB; font-family: 'Courier New', Courier, monospace; display: none; }
+        #display { font-size: 80px; min-height: 1.8em; line-height: 1.2; margin-bottom: 50px; }
+        ruby { font-size: 80px; }
+        rt { font-size: 32px; color: #65BBE9; margin-bottom: 12px; letter-spacing: 0.15em; font-weight: bold; }
+        .typed { color: #65BBE9; opacity: 0; display: inline-block; transform: translateY(-20px); transition: 0.2s; }
+        .current { border-bottom: 5px solid #65BBE9; }
+        #input-area { opacity: 0; position: absolute; z-index: -1; }
+        #settings { width: 100%; max-width: 600px; padding: 30px; border: 2px solid #65BBE9; border-radius: 15px; text-align: left; background: white; }
+        label { display: block; margin-bottom: 10px; font-weight: bold; color: #65BBE9; }
+        textarea { width: 100%; height: 180px; border: 1px solid #ccc; border-radius: 8px; padding: 12px; font-size: 14px; box-sizing: border-box; font-family: monospace; resize: none; }
+        button { width: 100%; padding: 20px; background: #65BBE9; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 20px; font-weight: bold; margin-top: 15px; transition: 0.2s; }
+        button:hover { opacity: 0.8; transform: scale(1.02); }
+        .miss-effect { animation: shake 0.2s; color: #ff4d4d !important; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+    </style>
+</head>
+<body>
+
+<div id="status-area">
+    <div id="counter">0 / 0</div>
+    <div id="next-preview">NEXT: <span id="next-text">-</span></div>
+</div>
+<div id="timer">0s</div>
+
+<div id="game-container">
+    <div id="display">READY?</div>
+    <input type="text" id="input-area" autocomplete="off">
+    <div id="settings">
+        <label>▼ 単語リスト（漢字,ふりがな）：</label>
+        <textarea id="custom-text">
+いくいくいくいいよ来いよ,いくいくいくいいよこいよ
+胸にかけて胸に,むねにかけてむねに
+まずうちさぁ屋上あんだけど焼いてかない？,まずうちさぁおくじょうあんだけどやいてかない？
+ンァー,んぁー
+まぁ多少はねおまたせ,まぁたしょうはねおまたせ
+アイスティーしかなかったけどいいかな,あいすてぃーしかなかったけどいいかな
+これもうわかんねぇな,これもうわかんねぇな
+この辺がせくしーえろい,このへんがせくしーえろい
+暴れんなよ暴れんなよ,あばれんなよあばれんなよ
+お前のことが好きだったんだよ,おまえのことがすきだったんだよ
+ライララの案が案外ええなぁ,らいららのあんがあんがいええなぁ
+あ、いいじゃんいれたろすここい歌,あ、いいじゃんいれたろすここいうた
+YAJU&U野獣先輩,YAJU&Uやじゅうせんぱい
+114514いいよこいよ,114514iiyokoiyo</textarea>
+        <button id="start-btn" onclick="startGame()">ゲームを開始する</button>
+    </div>
+</div>
+
+<script>
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playMechanicalSound() {
+        const bufferSize = audioCtx.sampleRate * 0.05;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) { data[i] = Math.random() * 2 - 1; }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.setValueAtTime(3000, audioCtx.currentTime);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.04);
+        noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        noise.start();
+    }
+
+    const romanMap = {
+        'あ':['a'],'い':['i'],'う':['u'],'え':['e'],'お':['o'],
+        'か':['ka'],'き':['ki'],'く':['ku'],'け':['ke'],'こ':['ko'],
+        'さ':['sa'],'し':['si','shi'],'す':['su'],'せ':['se'],'そ':['so'],
+        'た':['ta'],'ち':['ti','chi'],'つ':['tu','tsu'],'て':['te'],'と':['to'],
+        'な':['na'],'に':['ni'],'ぬ':['nu'],'ね':['ne'],'の':['no'],
+        'は':['ha'],'ひ':['hi'],'ふ':['fu','hu'],'へ':['he'],'ほ':['ho'],
+        'ま':['ma'],'み':['mi'],'む':['mu'],'め':['me'],'も':['mo'],
+        'や':['ya'],'ゆ':['yu'],'よ':['yo'],
+        'ら':['ra'],'り':['ri'],'る':['ru'],'れ':['re'],'ろ':['ro'],
+        'わ':['wa'],'を':['wo'],'ん':['n','nn'],
+        'が':['ga'],'ぎ':['gi'],'ぐ':['gu'],'げ':['ge'],'ご':['go'],
+        'ざ':['za'],'じ':['zi','ji'],'ず':['zu'],'ぜ':['ze'],'ぞ':['zo'],
+        'だ':['da'],'ぢ':['di'],'づ':['du'],'で':['de'],'ど':['do'],
+        'ば':['ba'],'び':['bi'],'ぶ':['bu'],'べ':['be'],'ぼ':['bo'],
+        'ぱ':['pa'],'ぴ':['pi'],'ぷ':['pu'],'ぺ':['pe'],'ぽ':['po'],
+        'しゃ':['sha','sya'],'しゅ':['shu','syu'],'しょ':['sho','syo'],
+        'ちゃ':['cha','tya'],'ちゅ':['chu','tyu'],'ちょ':['cho','tyo'],
+        'じゃ':['ja','zya'],'じゅ':['ju','zyu'],'じょ':['jo','zyo'],
+        // 小書き・特殊対応
+        'ぁ':['la','xa'],'ぃ':['li','xi'],'ぅ':['lu','xu'],'ぇ':['le','xe'],'ぉ':['lo','xo'],
+        'ゃ':['lya','xya'],'ゅ':['lyu','xyu'],'ょ':['lyo','xyo'],
+        'っ':['ltu','xtu','tsu'],
+        'ゎ':['lwa','xwa'],
+        'ー':['-'], '？':['?'], '、': [','], '。': ['.'], '！': ['!'], '，': [','], '．': ['.'], ' ': [' ']
+    };
+
+    let questions = [];
+    let qIndex = 0;
+    let currentRomanOptions = []; 
+    let currentInputText = "";
+    let startTime = 0;
+    let timerInterval = null;
+
+    function normalizeInput(str) {
+        return str.replace(/[！-～]/g, function(s) {
+            return String.fromCharCode(s.charCodeAt(0) - 0xFEE0);
+        }).replace(/ー/g, "-").toLowerCase();
+    }
+
+    function startGame() {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        // リスト内の「まぁ」を正しくふりがなとして取得
+        questions = document.getElementById('custom-text').value.split(/\n/).map(l => l.trim()).filter(l => l.includes(","))
+            .map(l => { const s = l.split(","); return { kanji: s[0], hira: s[1] }; });
+        if (questions.length === 0) return;
+
+        document.getElementById('settings').style.display = 'none';
+        document.getElementById('status-area').style.display = 'block';
+        document.getElementById('timer').style.display = 'block';
+        startTime = Date.now();
+        timerInterval = setInterval(updateTimer, 1000);
+        qIndex = 0;
+        const inputArea = document.getElementById('input-area');
+        inputArea.focus();
+        document.addEventListener('click', () => inputArea.focus());
+        nextQuestion();
+    }
+
+    function updateTimer() {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        document.getElementById('timer').textContent = `${elapsed}s`;
+    }
+
+    function nextQuestion() {
+        if (qIndex >= questions.length) {
+            clearInterval(timerInterval);
+            document.getElementById('display').innerHTML = "<span style='color:#65BBE9'>COMPLETE!</span>";
+            document.getElementById('next-preview').style.display = 'none';
+            return;
+        }
+        document.getElementById('counter').textContent = `${qIndex + 1} / ${questions.length}`;
+        document.getElementById('next-text').textContent = questions[qIndex + 1] ? questions[qIndex + 1].kanji : "なし";
+        currentInputText = ""; 
+        document.getElementById('input-area').value = "";
+        generateRomanOptions(questions[qIndex].hira);
+        render("");
+    }
+
+    function generateRomanOptions(hira) {
+        let results = [""];
+        for (let i = 0; i < hira.length; i++) {
+            let char = hira[i];
+            let nextChar = hira[i+1];
+            let combined = char + nextChar;
+            let nextOpts;
+
+            // 2文字セット（「しゃ」など）があるか確認
+            if (romanMap[combined]) {
+                nextOpts = romanMap[combined];
+                i++;
+            } else {
+                nextOpts = romanMap[char] || [char.toLowerCase()];
+            }
+            
+            // 「ん」の特別処理
+            if (char === 'ん' && i + 1 < hira.length && !"あいうえおやゆよな".includes(hira[i+1])) {
+                nextOpts = ['n', 'nn'];
+            }
+
+            let temp = [];
+            for (let res of results) {
+                for (let opt of nextOpts) temp.push(res + opt);
+            }
+            results = temp;
+        }
+        currentRomanOptions = results;
+    }
+
+    function render(currentInput) {
+        let bestMatch = currentRomanOptions.find(opt => opt.startsWith(currentInput)) || currentRomanOptions[0];
+        let rubyHtml = "";
+        for (let i = 0; i < bestMatch.length; i++) {
+            let className = i < currentInput.length ? "typed" : (i === currentInput.length ? "current" : "");
+            rubyHtml += `<span class="${className}">${bestMatch[i]}</span>`;
+        }
+        document.getElementById('display').innerHTML = `<ruby>${questions[qIndex].kanji}<rt>${rubyHtml}</rt></ruby>`;
+    }
+
+    document.getElementById('input-area').addEventListener('input', (e) => {
+        const val = normalizeInput(e.target.value);
+        const isValid = currentRomanOptions.some(opt => opt.startsWith(val));
+        if (isValid) {
+            playMechanicalSound();
+            document.getElementById('display').classList.remove('miss-effect');
+            currentInputText = val;
+            render(val);
+            if (currentRomanOptions.includes(val)) {
+                qIndex++;
+                e.target.value = "";
+                nextQuestion();
+            }
+        } else {
+            document.getElementById('display').classList.add('miss-effect');
+            setTimeout(() => document.getElementById('display').classList.remove('miss-effect'), 200);
+            e.target.value = currentInputText; 
+        }
+    });
+</script>
+
+</body>
+</html>
